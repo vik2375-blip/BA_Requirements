@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRIPBOARD — paste notes, get requirements cleared</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --tower:#10151C;
+    --panel:#161D27;
+    --panel2:#1B2430;
+    --strip:#EFE6D3;
+    --strip-ink:#211D16;
+    --strip-ink-soft:#6B6250;
+    --amber:#E8A23A;
+    --teal:#4FD1C0;
+    --violet:#9C8FE0;
+    --warn:#E0645A;
+    --ink:#E7ECF2;
+    --ink-soft:#8A98A8;
+    --line:rgba(231,236,242,0.09);
+    --mono:'JetBrains Mono',monospace;
+    --sans:'Inter',sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;background:var(--tower);color:var(--ink);
+    font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:0 32px;}
+  nav{display:flex;justify-content:space-between;align-items:center;padding:26px 0;border-bottom:1px solid var(--line);}
+  .logo{font-family:var(--mono);font-weight:600;font-size:15px;display:flex;align-items:center;gap:10px;letter-spacing:0.02em;}
+  .blip{width:8px;height:8px;background:var(--teal);border-radius:50%;display:inline-block;position:relative;}
+  .blip::after{
+    content:'';position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--teal);
+    animation:sweep 2.2s ease-out infinite;
+  }
+  @keyframes sweep{0%{transform:scale(0.4);opacity:0.9;}100%{transform:scale(2.4);opacity:0;}}
+  .tagline{font-family:var(--mono);font-size:11px;color:var(--ink-soft);letter-spacing:0.06em;}
+
+  h1{font-family:var(--sans);font-weight:700;font-size:clamp(26px,3.2vw,34px);margin:30px 0 8px;letter-spacing:-0.01em;}
+  .sub{color:var(--ink-soft);font-size:15px;margin:0 0 30px;max-width:62ch;}
+
+  .grid{display:grid;grid-template-columns:1fr 1.1fr;gap:24px;padding-bottom:52px;align-items:start;}
+  @media(max-width:900px){.grid{grid-template-columns:1fr;}}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px 22px;}
+  .panel-label{
+    font-family:var(--mono);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;
+    color:var(--ink-soft);margin:0 0 14px;display:flex;justify-content:space-between;align-items:center;
+  }
+
+  textarea{
+    width:100%;min-height:340px;border:1px solid var(--line);border-radius:4px;
+    padding:14px;font-family:var(--sans);font-size:14px;color:var(--ink);
+    background:var(--panel2);resize:vertical;line-height:1.6;
+  }
+  textarea::placeholder{color:#4A5766;}
+  textarea:focus{outline:2px solid var(--teal);outline-offset:1px;}
+
+  .btn-row{display:flex;gap:10px;margin-top:14px;align-items:center;}
+  button.primary{
+    font-family:var(--mono);font-weight:600;font-size:12.5px;letter-spacing:0.02em;
+    background:var(--amber);color:#1B1300;border:none;padding:12px 20px;
+    border-radius:4px;cursor:pointer;transition:filter .15s ease;
+  }
+  button.primary:hover{filter:brightness(1.12);}
+  button.primary:disabled{background:#3A3F47;color:#7A828C;cursor:not-allowed;filter:none;}
+  button.ghost{
+    font-family:var(--mono);font-size:11.5px;color:var(--ink-soft);
+    background:none;border:1px solid var(--line);padding:11px 15px;border-radius:4px;cursor:pointer;
+  }
+  button.ghost:hover{border-color:var(--ink-soft);color:var(--ink);}
+
+  .sample-link{font-family:var(--mono);font-size:11.5px;color:var(--teal);cursor:pointer;text-decoration:underline;background:none;border:none;padding:0;}
+
+  .status{font-family:var(--mono);font-size:11.5px;color:var(--ink-soft);margin-top:10px;min-height:16px;}
+  .status.err{color:var(--warn);}
+
+  .output{min-height:340px;}
+  .empty-state{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    min-height:340px;color:var(--ink-soft);text-align:center;font-size:13.5px;gap:10px;
+  }
+  .empty-state svg{color:#333B45;}
+
+  /* --- flight strip board --- */
+  .rack-group{margin-bottom:16px;}
+  .rack-group:last-child{margin-bottom:0;}
+  .rack-head{
+    font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--ink-soft);
+    text-transform:uppercase;letter-spacing:0.09em;margin:0 0 8px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .rack-head::after{content:'';flex:1;height:1px;background:var(--line);}
+  .strip-note{font-size:13.5px;color:var(--ink);margin:0 0 6px;background:transparent;}
+
+  .strip{
+    display:flex;align-items:flex-start;gap:12px;background:var(--strip);color:var(--strip-ink);
+    border-radius:2px;padding:9px 12px;margin-bottom:5px;
+    box-shadow:0 1px 0 rgba(0,0,0,0.35),0 2px 5px rgba(0,0,0,0.25);
+    border-left:4px solid var(--teal);
+    opacity:0;animation:slotIn .32s ease forwards;
+  }
+  .strip:last-child{margin-bottom:0;}
+  @keyframes slotIn{
+    from{opacity:0;transform:translateX(-10px);}
+    to{opacity:1;transform:translateX(0);}
+  }
+  .strip.t-nfr{border-left-color:var(--amber);}
+  .strip.t-assume{border-left-color:var(--violet);}
+  .strip.t-open{border-left-color:var(--warn);}
+
+  .strip-tag{
+    font-family:var(--mono);font-size:11px;font-weight:700;color:var(--strip-ink);
+    background:rgba(33,29,22,0.08);padding:3px 7px;border-radius:2px;white-space:nowrap;flex-shrink:0;
+    letter-spacing:0.02em;
+  }
+  .strip-body{font-size:13.5px;line-height:1.5;padding-top:1px;}
+
+  .output-actions{display:flex;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);}
+
+  .stories-panel{margin-bottom:60px;}
+  .story-card{
+    background:var(--strip);color:var(--strip-ink);border-radius:3px;padding:14px 16px;margin-bottom:8px;
+    border-left:4px solid var(--teal);opacity:0;animation:slotIn .32s ease forwards;
+  }
+  .story-card:last-child{margin-bottom:0;}
+  .story-top{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+  .story-id{font-family:var(--mono);font-weight:700;font-size:12px;background:rgba(33,29,22,0.08);padding:3px 7px;border-radius:2px;}
+  .story-link{font-family:var(--mono);font-size:10.5px;color:var(--strip-ink-soft);text-transform:uppercase;letter-spacing:0.05em;}
+  .story-text{font-size:14px;margin:0 0 8px;}
+  .story-text strong{font-weight:700;}
+  .ac-label{
+    font-family:var(--mono);font-size:10.5px;color:var(--strip-ink-soft);text-transform:uppercase;
+    letter-spacing:0.06em;margin:10px 0 4px;
+  }
+  .ac-list{margin:0;padding-left:18px;font-size:13px;color:var(--strip-ink);}
+  .ac-list li{margin-bottom:4px;}
+
+  .dots{display:inline-flex;gap:4px;}
+  .dots span{width:5px;height:5px;background:var(--ink-soft);border-radius:50%;animation:blink 1.2s infinite ease-in-out;}
+  .dots span:nth-child(2){animation-delay:0.2s;}
+  .dots span:nth-child(3){animation-delay:0.4s;}
+  @keyframes blink{0%,80%,100%{opacity:0.2;}40%{opacity:1;}}
+
+  footer{padding:20px 0 50px;border-top:1px solid var(--line);color:var(--ink-soft);font-family:var(--mono);font-size:11px;}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <nav>
+    <div class="logo"><span class="blip"></span>STRIPBOARD</div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <input id="access-code" type="password" placeholder="access code" autocomplete="off"
+        style="font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px solid var(--line);
+        color:var(--ink);padding:6px 9px;border-radius:4px;width:110px;">
+      <span class="tagline">BA TOOLKIT — v0.1</span>
+    </div>
+  </nav>
+
+  <h1>Clear your notes for delivery.</h1>
+  <p class="sub">Paste a call transcript, meeting notes, or an email thread. Each requirement gets pulled out and slotted onto the board — objectives, stakeholders, functional and non-functional requirements, assumptions, and the open questions still waiting on an answer.</p>
+
+  <div class="grid">
+    <div class="panel">
+      <p class="panel-label"><span>Raw notes</span><button class="sample-link" id="sample-btn">Use sample transcript</button></p>
+      <textarea id="input" placeholder="Paste your call transcript, meeting notes, or email thread here..."></textarea>
+      <div class="btn-row">
+        <button class="primary" id="extract-btn">Extract requirements</button>
+        <button class="ghost" id="clear-btn">Clear</button>
+      </div>
+      <p class="status" id="status"></p>
+    </div>
+
+    <div class="panel output">
+      <p class="panel-label"><span>The board</span><span id="out-status"></span></p>
+      <div id="output-content">
+        <div class="empty-state">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18"/><path d="M7 4v5"/></svg>
+          <p>Strips will land here once<br>the notes are cleared.</p>
+        </div>
+      </div>
+      <div class="output-actions" id="output-actions" style="display:none;">
+        <button class="ghost" id="copy-btn">Copy as text</button>
+        <button class="ghost" id="download-btn">Download .md</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel stories-panel" id="stories-panel">
+    <p class="panel-label"><span>User stories &amp; acceptance criteria</span><span id="stories-status"></span></p>
+    <div class="btn-row" style="margin-top:0;margin-bottom:16px;">
+      <button class="primary" id="stories-btn" disabled>Generate user stories</button>
+    </div>
+    <div id="stories-content">
+      <div class="empty-state" style="min-height:120px;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <p>Clear the board first — then stories get written from what's on it.</p>
+      </div>
+    </div>
+    <div class="output-actions" id="stories-actions" style="display:none;">
+      <button class="ghost" id="stories-copy-btn">Copy as text</button>
+      <button class="ghost" id="stories-download-btn">Download .md</button>
+    </div>
+  </div>
+
+  <footer>STRIPBOARD runs entirely in your browser. Nothing you paste is stored anywhere.</footer>
+</div>
+
+<script>
+// System prompts now live server-side in /api/extract.js and /api/stories.js
+// -- keeping them out of the browser also means visitors can't view-source
+// your prompt engineering.
+
+const accessCodeEl = document.getElementById('access-code');
+accessCodeEl.value = sessionStorage.getItem('stripboard_code') || '';
+accessCodeEl.addEventListener('change', () => {
+  sessionStorage.setItem('stripboard_code', accessCodeEl.value);
+});
+
+const SAMPLE_TRANSCRIPT = `Client call notes - Gate Change Notification project
+
+Maria (Client, Airport Ops Manager): The core issue is when a gate changes
+inside the last 30 minutes before departure, passengers in the terminal
+don't find out until they look at a screen. We want push notifications
+instead.
+
+Dev (Delivery Lead): When you say push notifications, is that the airline
+app, SMS, both?
+
+Maria: App first. Most of our flyers have it installed. But we can't leave
+out people without the app — the airport display boards still need to
+update at the same time, not a few minutes later.
+
+Dev: Understood. Is there a required lead time — how fast after a gate
+change is confirmed does the passenger need to be notified?
+
+Maria: Ideally under a minute. If it takes five minutes, people are already
+walking to the wrong gate.
+
+Dev: Got it. Who actually triggers the gate change in your systems today —
+is that manual, from an ops agent, or automated from the flight schedule
+system?
+
+Maria: Mostly manual right now, an ops agent updates it in our internal
+tool. Though I think there's also an automated feed from the schedule
+system for weather-related changes — you'd need to confirm that with our
+systems team, I'm not fully sure how those two paths interact.
+
+Dev: One more thing — do we need to handle multiple language notifications,
+given this is an international hub?
+
+Maria: Yes, definitely, but I don't have the full list of supported
+languages yet. Let me check with our customer experience team and get
+back to you.`;
+
+const inputEl = document.getElementById('input');
+const extractBtn = document.getElementById('extract-btn');
+const clearBtn = document.getElementById('clear-btn');
+const sampleBtn = document.getElementById('sample-btn');
+const statusEl = document.getElementById('status');
+const outStatusEl = document.getElementById('out-status');
+const outputContent = document.getElementById('output-content');
+const outputActions = document.getElementById('output-actions');
+const copyBtn = document.getElementById('copy-btn');
+const downloadBtn = document.getElementById('download-btn');
+
+const storiesBtn = document.getElementById('stories-btn');
+const storiesStatusEl = document.getElementById('stories-status');
+const storiesContent = document.getElementById('stories-content');
+const storiesActions = document.getElementById('stories-actions');
+const storiesCopyBtn = document.getElementById('stories-copy-btn');
+const storiesDownloadBtn = document.getElementById('stories-download-btn');
+
+let lastRawText = '';
+let lastStoriesText = '';
+
+sampleBtn.addEventListener('click', () => {
+  inputEl.value = SAMPLE_TRANSCRIPT;
+});
+
+clearBtn.addEventListener('click', () => {
+  inputEl.value = '';
+  statusEl.textContent = '';
+  statusEl.className = 'status';
+  resetOutput();
+});
+
+function resetOutput(){
+  outputContent.innerHTML = `
+    <div class="empty-state">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18"/><path d="M7 4v5"/></svg>
+      <p>Strips will land here once<br>the notes are cleared.</p>
+    </div>`;
+  outputActions.style.display = 'none';
+  outStatusEl.textContent = '';
+  resetStories();
+}
+
+function resetStories(){
+  lastStoriesText = '';
+  storiesBtn.disabled = true;
+  storiesStatusEl.textContent = '';
+  storiesActions.style.display = 'none';
+  storiesContent.innerHTML = `
+    <div class="empty-state" style="min-height:120px;">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <p>Clear the board first — then stories get written from what's on it.</p>
+    </div>`;
+}
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function mdInlineToHtml(str){
+  let escaped = escapeHtml(str);
+  escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  return escaped;
+}
+
+function tagClass(tag){
+  if (/^NFR/i.test(tag)) return 't-nfr';
+  if (/^OPEN/i.test(tag)) return 't-open';
+  return '';
+}
+
+function parseAndRenderBoard(md){
+  const lines = md.split('\n');
+  let html = '';
+  let groupOpen = false;
+  let stripIndex = 0;
+
+  for (let raw of lines){
+    const line = raw.trim();
+    if (line.startsWith('## ')){
+      if (groupOpen){ html += '</div>'; }
+      html += `<div class="rack-group"><p class="rack-head">${escapeHtml(line.slice(3))}</p>`;
+      groupOpen = true;
+      continue;
+    }
+    if (!line){ continue; }
+
+    const tagMatch = line.match(/^(?:[-*]\s*)?\*{0,2}((?:FR|NFR|OPEN)[- ]?\d*)\*{0,2}[:.]?\s*(.*)$/i);
+    if (tagMatch && /^(FR|NFR|OPEN)/i.test(tagMatch[1])){
+      const cls = tagClass(tagMatch[1]);
+      const delay = (stripIndex * 0.035).toFixed(3);
+      html += `<div class="strip ${cls}" style="animation-delay:${delay}s"><span class="strip-tag">${escapeHtml(tagMatch[1].toUpperCase())}</span><span class="strip-body">${escapeHtml(tagMatch[2])}</span></div>`;
+      stripIndex++;
+    } else {
+      const cleaned = line.replace(/^[-*]\s*/, '');
+      // Assumptions section items get the violet tab even without an explicit tag
+      html += `<p class="strip-note">${escapeHtml(cleaned)}</p>`;
+    }
+  }
+  if (groupOpen){ html += '</div>'; }
+  return html || `<p class="strip-note">${escapeHtml(md)}</p>`;
+}
+
+function parseStories(md){
+  const blocks = md.split(/(?=^## )/m).filter(b => b.trim());
+  let html = '';
+  let idx = 0;
+
+  for (const block of blocks){
+    const lines = block.split('\n');
+    const headMatch = lines[0].match(/^##\s*(.+)$/);
+    const id = headMatch ? headMatch[1].trim() : `US-${idx+1}`;
+    let body = '';
+    let linked = '';
+    let acItems = [];
+    let inAC = false;
+
+    for (let i = 1; i < lines.length; i++){
+      const line = lines[i].trim();
+      if (!line) continue;
+      if (/^\*\*linked to:\*\*/i.test(line)){
+        linked = line.replace(/^\*\*linked to:\*\*/i, '').trim();
+        continue;
+      }
+      if (/^acceptance criteria/i.test(line)){ inAC = true; continue; }
+      if (inAC && line.startsWith('-')){
+        acItems.push(line.replace(/^-\s*/, ''));
+        continue;
+      }
+      if (!inAC){
+        body += `<p class="story-text">${mdInlineToHtml(line)}</p>`;
+      }
+    }
+
+    const delay = (idx * 0.05).toFixed(3);
+    html += `<div class="story-card" style="animation-delay:${delay}s">
+      <div class="story-top"><span class="story-id">${escapeHtml(id)}</span>${linked ? `<span class="story-link">linked to ${escapeHtml(linked)}</span>` : ''}</div>
+      ${body}
+      ${acItems.length ? `<p class="ac-label">Acceptance criteria</p><ul class="ac-list">${acItems.map(a => `<li>${mdInlineToHtml(a)}</li>`).join('')}</ul>` : ''}
+    </div>`;
+    idx++;
+  }
+  return html || `<p class="strip-note">${escapeHtml(md)}</p>`;
+}
+
+extractBtn.addEventListener('click', async () => {
+  const text = inputEl.value.trim();
+  if (!text){
+    statusEl.textContent = 'Paste some notes first, or use the sample transcript.';
+    statusEl.className = 'status err';
+    return;
+  }
+
+  extractBtn.disabled = true;
+  extractBtn.textContent = 'Clearing…';
+  statusEl.textContent = '';
+  statusEl.className = 'status';
+  outStatusEl.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
+  outputActions.style.display = 'none';
+
+  try {
+    const response = await fetch("/api/extract", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Code": accessCodeEl.value
+      },
+      body: JSON.stringify({ text })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok){
+      throw new Error(data.error || ('Request failed: ' + response.status));
+    }
+
+    const resultText = data.result || '';
+
+    if (!resultText){
+      throw new Error('No content returned.');
+    }
+
+    lastRawText = resultText;
+    outputContent.innerHTML = parseAndRenderBoard(resultText);
+    outputActions.style.display = 'flex';
+    outStatusEl.textContent = 'cleared';
+    resetStories();
+    storiesBtn.disabled = false;
+  } catch (err){
+    statusEl.textContent = 'Something went wrong: ' + err.message;
+    statusEl.className = 'status err';
+    outStatusEl.textContent = '';
+    resetOutput();
+  } finally {
+    extractBtn.disabled = false;
+    extractBtn.textContent = 'Extract requirements';
+  }
+});
+
+copyBtn.addEventListener('click', async () => {
+  if (!lastRawText) return;
+  try {
+    await navigator.clipboard.writeText(lastRawText);
+    copyBtn.textContent = 'Copied';
+    setTimeout(() => { copyBtn.textContent = 'Copy as text'; }, 1500);
+  } catch(e){
+    copyBtn.textContent = 'Could not copy';
+  }
+});
+
+downloadBtn.addEventListener('click', () => {
+  if (!lastRawText) return;
+  const blob = new Blob([lastRawText], { type: 'text/markdown' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'requirements.md';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+storiesBtn.addEventListener('click', async () => {
+  if (!lastRawText) return;
+
+  storiesBtn.disabled = true;
+  storiesBtn.textContent = 'Writing…';
+  storiesStatusEl.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
+  storiesActions.style.display = 'none';
+
+  try {
+    const response = await fetch("/api/stories", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Code": accessCodeEl.value
+      },
+      body: JSON.stringify({ text: lastRawText })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok){
+      throw new Error(data.error || ('Request failed: ' + response.status));
+    }
+
+    const resultText = data.result || '';
+
+    if (!resultText){
+      throw new Error('No content returned.');
+    }
+
+    lastStoriesText = resultText;
+    storiesContent.innerHTML = parseStories(resultText);
+    storiesActions.style.display = 'flex';
+    storiesStatusEl.textContent = 'done';
+  } catch (err){
+    storiesStatusEl.textContent = '';
+    storiesContent.innerHTML = `<p class="status err">Something went wrong: ${escapeHtml(err.message)}</p>`;
+  } finally {
+    storiesBtn.disabled = false;
+    storiesBtn.textContent = 'Generate user stories';
+  }
+});
+
+storiesCopyBtn.addEventListener('click', async () => {
+  if (!lastStoriesText) return;
+  try {
+    await navigator.clipboard.writeText(lastStoriesText);
+    storiesCopyBtn.textContent = 'Copied';
+    setTimeout(() => { storiesCopyBtn.textContent = 'Copy as text'; }, 1500);
+  } catch(e){
+    storiesCopyBtn.textContent = 'Could not copy';
+  }
+});
+
+storiesDownloadBtn.addEventListener('click', () => {
+  if (!lastStoriesText) return;
+  const blob = new Blob([lastStoriesText], { type: 'text/markdown' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'user-stories.md';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+
+</body>
+</html>
